@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>E-Commerce Sales Analytics</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">E</span><div><b>CommerceIQ</b><small>ANALYTICS STUDIO</small></div></div>
+      <div class="nav-label">WORKSPACE</div><a class="nav active" href="/">▦ &nbsp; Overview</a>
+      <div class="side-note"><span class="live-dot"></span> Dashboard workspace</div>
+      <div class="side-bottom">E-COMMERCE<br><b>Sales intelligence</b></div>
+    </aside>
+    <main class="main">
+      <header><div><div class="eyebrow">BUSINESS INTELLIGENCE / OVERVIEW</div><h1>Sales overview</h1><p class="muted">Understand performance across products, customers and regions.</p></div><button id="refreshBtn" class="outline">↻ Refresh data</button></header>
+      <section class="hero"><div><span class="pill">● LIVE ANALYTICS</span><h2>Turn orders into<br><em>business insights.</em></h2><p>Explore revenue, profitability and customer buying patterns.</p></div><div class="hero-orb"><div class="orb-ring"></div><div class="orb-core">↗</div></div></section>
+      <div id="error" class="error hidden"></div>
+      <section class="kpis">
+        <article class="kpi"><span>Total sales</span><strong id="sales">—</strong><small>Gross revenue</small></article>
+        <article class="kpi"><span>Total profit</span><strong id="profit">—</strong><small>Profit generated</small></article>
+        <article class="kpi"><span>Total orders</span><strong id="orders">—</strong><small>Unique order IDs</small></article>
+        <article class="kpi"><span>Avg. discount</span><strong id="discount">—</strong><small>Average discount</small></article>
+        <article class="kpi"><span>Units sold</span><strong id="quantity">—</strong><small>Total quantity</small></article>
+      </section>
+      <section class="charts">
+        <article class="panel wide"><div class="panel-head"><div><h3>Monthly sales trend</h3><p>Revenue over time</p></div><span class="tag">MONTHLY</span></div><div class="chart-wrap tall"><canvas id="monthlyChart"></canvas></div></article>
+        <article class="panel"><div class="panel-head"><div><h3>Sales by category</h3><p>Category contribution</p></div></div><div class="chart-wrap"><canvas id="categoryChart"></canvas></div></article>
+        <article class="panel"><div class="panel-head"><div><h3>Payment methods</h3><p>Orders by payment mode</p></div></div><div class="chart-wrap"><canvas id="paymentChart"></canvas></div></article>
+        <article class="panel"><div class="panel-head"><div><h3>Sales by state</h3><p>Top regions by revenue</p></div></div><div class="chart-wrap"><canvas id="stateChart"></canvas></div></article>
+        <article class="panel"><div class="panel-head"><div><h3>Profit by category</h3><p>Profit contribution</p></div></div><div class="chart-wrap"><canvas id="profitChart"></canvas></div></article>
+        <article class="panel wide"><div class="panel-head"><div><h3>Top 10 products</h3><p>Highest revenue-generating products</p></div><span class="tag">TOP PRODUCTS</span></div><div class="chart-wrap tall"><canvas id="productsChart"></canvas></div></article>
+      </section>
+      <section class="panel ai-panel"><div><span class="pill">OPTIONAL GEMINI FEATURE</span><h3>Ask your AI business analyst</h3><p>Ask a question about the dashboard metrics. Configure your Gemini API key on the server to enable this feature.</p></div><div class="ask-row"><input id="question" placeholder="Which category generates the most profit?"><button id="askBtn">Ask AI ↗</button></div><pre id="answer" class="answer">AI insights will appear here.</pre></section>
+      <footer>Built with Python · FastAPI · Pandas · SQL · Chart.js</footer>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body></html>
