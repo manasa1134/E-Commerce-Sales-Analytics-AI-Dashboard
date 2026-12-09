@@ -4,28 +4,57 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>E-Commerce Sales Analytics</title>
   <link rel="stylesheet" href="/static/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="/static/extras.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="shell">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">E</span><div><b>CommerceIQ</b><small>ANALYTICS STUDIO</small></div></div>
-      <div class="nav-label">WORKSPACE</div><a class="nav active" href="/">▦ &nbsp; Overview</a>
-      <div class="side-note"><span class="live-dot"></span> Dashboard workspace</div>
+      <div class="nav-label">WORKSPACE</div>
+      <a class="nav active" href="#overview">▦ &nbsp; Overview</a>
+      <a class="nav" href="#explore3d">◈ &nbsp; 3D explorer</a>
+      <a class="nav" href="#charts">▤ &nbsp; Charts</a>
+      <button class="nav nav-chat" id="navChat" type="button">✦ &nbsp; Ask the analyst</button>
+      <div class="side-note"><span class="live-dot"></span> <span id="dataNote">Loading data…</span></div>
       <div class="side-bottom">E-COMMERCE<br><b>Sales intelligence</b></div>
     </aside>
-    <main class="main">
+    <main class="main" id="overview">
       <header><div><div class="eyebrow">BUSINESS INTELLIGENCE / OVERVIEW</div><h1>Sales overview</h1><p class="muted">Understand performance across products, customers and regions.</p></div><button id="refreshBtn" class="outline">↻ Refresh data</button></header>
       <section class="hero"><div><span class="pill">● LIVE ANALYTICS</span><h2>Turn orders into<br><em>business insights.</em></h2><p>Explore revenue, profitability and customer buying patterns.</p></div><div class="hero-orb"><div class="orb-ring"></div><div class="orb-core">↗</div></div></section>
-      <div id="error" class="error hidden"></div>
+      <div id="error" class="error hidden" role="alert"></div>
       <section class="kpis">
         <article class="kpi"><span>Total sales</span><strong id="sales">—</strong><small>Gross revenue</small></article>
-        <article class="kpi"><span>Total profit</span><strong id="profit">—</strong><small>Profit generated</small></article>
+        <article class="kpi"><span>Total profit</span><strong id="profit">—</strong><small id="marginNote">Profit generated</small></article>
         <article class="kpi"><span>Total orders</span><strong id="orders">—</strong><small>Unique order IDs</small></article>
         <article class="kpi"><span>Avg. discount</span><strong id="discount">—</strong><small>Average discount</small></article>
         <article class="kpi"><span>Units sold</span><strong id="quantity">—</strong><small>Total quantity</small></article>
       </section>
-      <section class="charts">
+
+      <section class="panel explorer" id="explore3d">
+        <div class="panel-head">
+          <div><h3>3D explorer</h3><p id="view3dHint">Drag to rotate · scroll to zoom · hover a bar for details</p></div>
+          <span class="tag">INTERACTIVE 3D</span>
+        </div>
+        <div class="explorer-controls">
+          <div class="seg" role="tablist" aria-label="3D view">
+            <button class="seg-btn active" data-view="cube" role="tab" aria-selected="true">State × Category</button>
+            <button class="seg-btn" data-view="calendar" role="tab" aria-selected="false">Year × Month</button>
+          </div>
+          <div class="seg" role="tablist" aria-label="Metric">
+            <button class="seg-btn active" data-metric="sales" role="tab" aria-selected="true">Sales</button>
+            <button class="seg-btn" data-metric="profit" role="tab" aria-selected="false">Profit</button>
+          </div>
+          <button class="outline small" id="resetView" type="button">⟲ Reset view</button>
+        </div>
+        <div class="stage3d">
+          <canvas id="chart3d" aria-label="Interactive 3D bar chart of sales"></canvas>
+          <div id="tip3d" class="tip3d" hidden></div>
+        </div>
+        <div id="legend3d" class="legend3d"></div>
+      </section>
+
+      <section class="charts" id="charts">
         <article class="panel wide"><div class="panel-head"><div><h3>Monthly sales trend</h3><p>Revenue over time</p></div><span class="tag">MONTHLY</span></div><div class="chart-wrap tall"><canvas id="monthlyChart"></canvas></div></article>
         <article class="panel"><div class="panel-head"><div><h3>Sales by category</h3><p>Category contribution</p></div></div><div class="chart-wrap"><canvas id="categoryChart"></canvas></div></article>
         <article class="panel"><div class="panel-head"><div><h3>Payment methods</h3><p>Orders by payment mode</p></div></div><div class="chart-wrap"><canvas id="paymentChart"></canvas></div></article>
@@ -33,9 +62,31 @@
         <article class="panel"><div class="panel-head"><div><h3>Profit by category</h3><p>Profit contribution</p></div></div><div class="chart-wrap"><canvas id="profitChart"></canvas></div></article>
         <article class="panel wide"><div class="panel-head"><div><h3>Top 10 products</h3><p>Highest revenue-generating products</p></div><span class="tag">TOP PRODUCTS</span></div><div class="chart-wrap tall"><canvas id="productsChart"></canvas></div></article>
       </section>
-      <section class="panel ai-panel"><div><span class="pill">OPTIONAL GEMINI FEATURE</span><h3>Ask your AI business analyst</h3><p>Ask a question about the dashboard metrics. Configure your Gemini API key on the server to enable this feature.</p></div><div class="ask-row"><input id="question" placeholder="Which category generates the most profit?"><button id="askBtn">Ask AI ↗</button></div><pre id="answer" class="answer">AI insights will appear here.</pre></section>
-      <footer>Built with Python · FastAPI · Pandas · SQL · Chart.js</footer>
+      <footer>Built with Python · FastAPI · Pandas · SQL · Chart.js · Canvas 3D · Gemini</footer>
     </main>
   </div>
+
+  <!-- Chatbot -->
+  <button id="chatFab" class="chat-fab" type="button" aria-label="Open sales analyst chat" aria-expanded="false" aria-controls="chatPanel">
+    <span class="fab-icon">✦</span><span class="fab-text">Ask AI</span>
+  </button>
+  <section id="chatPanel" class="chat-panel" role="dialog" aria-label="Sales analyst chat" hidden>
+    <header class="chat-head">
+      <div class="chat-title"><span class="chat-avatar">✦</span><div><b>Sales analyst</b><small id="chatMode">Built-in analyst</small></div></div>
+      <div class="chat-actions">
+        <button id="chatClear" class="icon-btn" type="button" title="Clear conversation" aria-label="Clear conversation">⌫</button>
+        <button id="chatClose" class="icon-btn" type="button" title="Close" aria-label="Close chat">✕</button>
+      </div>
+    </header>
+    <div id="chatLog" class="chat-log" aria-live="polite"></div>
+    <div id="chatChips" class="chat-chips"></div>
+    <form id="chatForm" class="chat-form" autocomplete="off">
+      <input id="chatInput" maxlength="500" placeholder="Ask about sales, profit, states, products…" aria-label="Your question">
+      <button id="chatSend" type="submit" aria-label="Send">↗</button>
+    </form>
+  </section>
+
+  <script src="/static/chart3d.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/chat.js"></script>
 </body></html>
