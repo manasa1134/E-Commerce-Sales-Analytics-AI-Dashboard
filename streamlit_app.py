@@ -2,8 +2,9 @@
 
 Run:  streamlit run streamlit_app.py
 
-It reuses analytics.py (data + KPIs) and chatbot.py (Gemini / built-in analyst),
-so the numbers and chatbot answers are identical to the FastAPI version.
+It reuses analytics.py (data + KPIs), chatbot.py (Gemini / built-in analyst),
+rfm.py, discount.py and forecast.py (analysis modules),
+so the dashboard and chatbot share one tested data layer.
 """
 import os
 
@@ -14,7 +15,10 @@ import streamlit as st
 
 import analytics
 import chatbot
+import discount
+import forecast
 import plot3d
+import rfm
 
 PALETTE = ["#55e2d1", "#7795ff", "#a58aff", "#ffb86b", "#f17f9b", "#76c8ff", "#b9d47b", "#e1a6ff"]
 SUGGESTIONS = [
@@ -114,6 +118,34 @@ with st.sidebar:
     states = st.multiselect("State", sorted(full["State"].unique()), default=sorted(full["State"].unique()))
     categories = st.multiselect("Category", sorted(full["Product_Category"].unique()), default=sorted(full["Product_Category"].unique()))
     st.divider()
+    st.header("💬 Ask AI")
+    if "messages" not in st.session_state:
+        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
+    clicked = None
+    with st.expander("Suggested questions"):
+        for n, text in enumerate(SUGGESTIONS):
+            if st.button(text, key=f"chip{n}", use_container_width=True):
+                clicked = text
+    if st.button("Clear chat", key="clear_chat"):
+        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
+        st.rerun()
+    question = st.chat_input("Ask about sales, profit, states…") or clicked
+    if question:
+        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[1:]][-6:]
+        st.session_state.messages.append({"role": "user", "content": question, "meta": ""})
+        with st.spinner("Thinking…"):
+            result = chatbot.answer(full, question, history)
+        label = "Gemini" if result["source"] == "gemini" else "Built-in analyst"
+        meta = f"{label} · {result['notice']}" if result.get("notice") else label
+        st.session_state.messages.append({"role": "assistant", "content": result["answer"], "meta": meta})
+    with st.container(height=380):
+        for message in st.session_state.messages:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"].replace("$", "\\$").replace("\n", "  \n"))
+                if message["meta"]:
+                    st.caption(message["meta"])
+    st.caption("The chatbot always uses the full dataset, not the filters above.")
+    st.divider()
     st.caption("Chatbot: " + ("Gemini" if chatbot.ai_enabled() else "built-in analyst (no API key needed)"))
     st.caption(f"{len(full):,} orders · {full['Order_Date'].min():%b %Y} – {full['Order_Date'].max():%b %Y}")
 
@@ -132,7 +164,8 @@ cols[2].metric("Total orders", f"{k['orders']:,}")
 cols[3].metric("Avg. discount", f"{k['avg_discount']:.2f}%")
 cols[4].metric("Units sold", f"{k['quantity']:,}")
 
-tab3d, tab2d, tabchat, tabdata = st.tabs(["🧊 3D explorer", "📈 Charts", "💬 Ask AI", "🗂 Data"])
+tab3d, tab2d, tabrfm, tabdisc, tabfc, tabdata = st.tabs(
+    ["🧊 3D explorer", "📈 Charts", "👥 Customer segments", "🏷 Discount vs profit", "🔮 Forecast", "🗂 Data"])
 
 # ---- 3D explorer ----
 with tab3d:
@@ -176,39 +209,103 @@ with tab2d:
     top_df = pd.DataFrame(data["top_products"]).sort_values("Sales_Amount")
     st.plotly_chart(style(px.bar(top_df, x="Sales_Amount", y="Product_Name", orientation="h", color_discrete_sequence=[PALETTE[3]]), 400))
 
-# ---- Chatbot ----
-with tabchat:
-    if "messages" not in st.session_state:
-        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
+# ---- RFM customer segmentation ----
+with tabrfm:
+    st.subheader("Customer segmentation (RFM analysis)")
+    st.caption("Recency = days since last order · Frequency = number of orders · Monetary = total spend. "
+               "Each is scored 1–5 and customers are grouped into segments. Uses the sidebar filters.")
+    rfm_df = rfm.compute_rfm(df)
+    seg = rfm.segment_summary(rfm_df)
 
-    top = st.columns([6, 1])
-    top[0].caption("Ask in plain English. The chatbot always uses the full dataset, not the sidebar filters.")
-    if top[1].button("Clear", help="Clear the conversation"):
-        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
-        st.rerun()
+    for line in rfm.insights(seg):
+        st.markdown("• " + line)
 
-    chip_cols = st.columns(4)
-    clicked = None
-    for n, text in enumerate(SUGGESTIONS):
-        if chip_cols[n % 4].button(text, key=f"chip{n}"):
-            clicked = text
+    a, b = st.columns(2)
+    with a:
+        st.markdown("**Customers by segment**")
+        st.plotly_chart(style(px.bar(seg, x="Customers", y="Segment", orientation="h", color="Segment",
+                                     category_orders={"Segment": rfm.SEGMENT_ORDER[::-1]},
+                                     color_discrete_sequence=PALETTE).update_layout(showlegend=False)))
+    with b:
+        st.markdown("**Revenue share by segment (%)**")
+        st.plotly_chart(style(px.pie(seg, names="Segment", values="Revenue", hole=0.55,
+                                     color_discrete_sequence=PALETTE)))
 
-    question = st.chat_input("Ask about sales, profit, states, products…") or clicked
-    if question:
-        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[1:]][-6:]
-        st.session_state.messages.append({"role": "user", "content": question, "meta": ""})
-        with st.spinner("Thinking…"):
-            result = chatbot.answer(full, question, history)
-        label = "Gemini" if result["source"] == "gemini" else "Built-in analyst"
-        meta = f"{label} · {result['notice']}" if result.get("notice") else label
-        st.session_state.messages.append({"role": "assistant", "content": result["answer"], "meta": meta})
+    st.markdown("**Recency vs spend (each dot is a customer)**")
+    sample = rfm_df.sample(min(len(rfm_df), 2500), random_state=1)
+    st.plotly_chart(style(px.scatter(sample, x="Recency", y="Monetary", color="Segment", size="Frequency",
+                                     category_orders={"Segment": rfm.SEGMENT_ORDER},
+                                     color_discrete_sequence=PALETTE, opacity=0.7), 420))
 
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            # two trailing spaces make single newlines render as line breaks in Markdown
-            st.markdown(message["content"].replace("$", "\\$").replace("\n", "  \n"))
-            if message["meta"]:
-                st.caption(message["meta"])
+    st.markdown("**Segment summary and recommended action**")
+    table = seg[["Segment", "Customers", "Customer_Share", "Revenue_Share", "Avg_Recency", "Avg_Frequency", "Avg_Spend", "Action"]]
+    st.dataframe(table, hide_index=True, column_config={
+        "Customer_Share": st.column_config.NumberColumn("Customers %", format="%.1f"),
+        "Revenue_Share": st.column_config.NumberColumn("Revenue %", format="%.1f"),
+        "Avg_Recency": st.column_config.NumberColumn("Avg days since order", format="%.0f"),
+        "Avg_Frequency": st.column_config.NumberColumn("Avg orders", format="%.1f"),
+        "Avg_Spend": st.column_config.NumberColumn("Avg spend (₹)", format="%.0f"),
+    })
+    st.download_button("Download customer RFM table (CSV)", rfm_df.to_csv(index=False).encode("utf-8"),
+                       file_name="customer_rfm_segments.csv", mime="text/csv")
+
+# ---- Discount vs profit ----
+with tabdisc:
+    st.subheader("Do discounts pay off?")
+    st.caption("Orders are grouped by discount band. Uses the sidebar filters.")
+    for line in discount.insights(df):
+        st.markdown("• " + line)
+    bands = discount.band_summary(df)
+    a, b = st.columns(2)
+    with a:
+        st.markdown("**Profit margin by discount band (%)**")
+        fig = px.bar(bands, x="Discount_Band", y="Margin", color_discrete_sequence=[PALETTE[0]], text_auto=".1f")
+        fig.update_yaxes(range=[0, max(20, bands["Margin"].max() * 1.2)])
+        st.plotly_chart(style(fig))
+    with b:
+        st.markdown("**Units per order by discount band**")
+        fig = px.bar(bands, x="Discount_Band", y="Units_per_Order", color_discrete_sequence=[PALETTE[1]], text_auto=".2f")
+        fig.update_yaxes(range=[0, bands["Units_per_Order"].max() * 1.25])
+        st.plotly_chart(style(fig))
+    st.markdown("**Margin (%) by category and discount band**")
+    heat = discount.category_margin_matrix(df)
+    st.plotly_chart(style(px.imshow(heat, text_auto=".1f", aspect="auto", color_continuous_scale="Tealgrn"), 320))
+    st.dataframe(bands, hide_index=True, column_config={
+        "Sales": st.column_config.NumberColumn(format="₹%.0f"), "Profit": st.column_config.NumberColumn(format="₹%.0f"),
+        "Margin": st.column_config.NumberColumn("Margin %", format="%.2f"),
+        "Units_per_Order": st.column_config.NumberColumn(format="%.2f"),
+        "Avg_Order_Value": st.column_config.NumberColumn(format="₹%.0f"),
+        "Order_Share": st.column_config.NumberColumn("Orders %", format="%.1f"),
+    })
+
+# ---- Forecast ----
+with tabfc:
+    st.subheader("Sales forecast")
+    st.caption("Three simple models are back-tested on the last 6 known months; the most accurate one forecasts ahead. Uses the sidebar filters.")
+    horizon = st.slider("Months to forecast", 3, 12, 6)
+    series = forecast.monthly_series(df)
+    if len(series) < 18:
+        st.info("Select at least 18 months of data (more years in the sidebar) to build a forecast.")
+    else:
+        res = forecast.forecast(series, horizon)
+        for line in forecast.insights(res):
+            st.markdown("• " + line)
+        hist = series.to_timestamp()
+        fc = res["forecast"]
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=hist.index, y=hist.values, name="Actual", line=dict(color=PALETTE[0])))
+        fig.add_trace(go.Scatter(x=fc["Month"], y=fc["Upper"], line=dict(width=0), showlegend=False, hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=fc["Month"], y=fc["Lower"], fill="tonexty", fillcolor="rgba(119,149,255,0.2)",
+                                 line=dict(width=0), name="95% range", hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=fc["Month"], y=fc["Forecast"], name="Forecast", line=dict(color=PALETTE[1], dash="dash")))
+        st.plotly_chart(style(fig, 420))
+        st.markdown("**Model comparison (lower error is better)**")
+        st.dataframe(res["scores"], hide_index=True,
+                     column_config={"MAPE": st.column_config.NumberColumn("Avg. error %", format="%.2f")})
+        out = fc.copy()
+        out["Month"] = out["Month"].dt.strftime("%b %Y")
+        st.download_button("Download forecast (CSV)", out.to_csv(index=False).encode("utf-8"),
+                           file_name="sales_forecast.csv", mime="text/csv")
 
 # ---- Data ----
 with tabdata:
