@@ -17,6 +17,11 @@ from typing import Any
 
 import pandas as pd
 
+from analytics import inr
+import discount as discount_mod
+import forecast as forecast_mod
+import rfm as rfm_mod
+
 from analytics import MONTH_NAMES, discount_to_percent, inr, kpis, state_category_cube
 
 MONTH_FULL = ["January", "February", "March", "April", "May", "June",
@@ -443,6 +448,116 @@ def _unknown_place(df: pd.DataFrame, question: str) -> str | None:
 # --------------------------------------------------------------------------
 # Public: built-in analyst
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# Extra intents: customers (RFM), discounts, forecast, order value, quarters, advice
+# --------------------------------------------------------------------------
+SEGMENT_WORDS = {"segment", "segments", "segmentation", "rfm", "champions", "loyal", "churn", "retention", "lost", "valuable", "loyalty", "vip"}
+FORECAST_WORDS = {"forecast", "predict", "prediction", "projection", "project", "future", "expect", "estimate"}
+ADVICE_WORDS = {"improve", "increase", "boost", "grow", "recommend", "recommendation", "recommendations", "suggest", "suggestion",
+                "strategy", "advice", "advise", "should", "action", "actions", "opportunity", "opportunities", "problem", "problems", "risk", "risks"}
+DISCOUNT_QUESTION_WORDS = {"worth", "effect", "impact", "affect", "pay", "work", "works", "help", "helps", "useful", "relationship",
+                           "correlation", "hurt", "reduce", "loss", "margin", "volume", "analysis", "insight", "insights", "good", "bad", "cap"}
+
+
+RFM_EXPLAINER = ("RFM scores each customer on Recency (days since last order), Frequency (number of orders) and Monetary value (total spend), "
+                 "each from 1 to 5, then groups them into segments like Champions or At Risk.\n\n")
+
+
+def _rfm_answer(df: pd.DataFrame, question: str = "") -> str:
+    seg = rfm_mod.segment_summary(rfm_mod.compute_rfm(df))
+    intro = RFM_EXPLAINER if re.search(r"what is|what's|meaning|explain|define", question.lower()) else ""
+    lines = [intro + f"Customer segments (RFM) across {int(seg['Customers'].sum()):,} customers:"]
+    for _, r in seg.iterrows():
+        lines.append(f"• {r['Segment']}: {int(r['Customers']):,} customers ({r['Customer_Share']:.1f}%), {r['Revenue_Share']:.1f}% of sales, avg spend {inr(r['Avg_Spend'])}")
+    lines.append("")
+    lines.extend(rfm_mod.insights(seg))
+    lines.append("See the Customer segments tab for charts and recommended actions.")
+    return "\n".join(lines).replace("**", "")
+
+
+def _discount_answer(df: pd.DataFrame) -> str:
+    lines = ["Discount vs profit:"] + ["• " + x for x in discount_mod.insights(df)]
+    lines.append("See the Discount vs profit tab for the charts.")
+    return "\n".join(lines)
+
+
+def _forecast_answer(df: pd.DataFrame, question: str) -> str:
+    series = forecast_mod.monthly_series(df)
+    res = forecast_mod.forecast(series, 12)
+    fc = res["forecast"]
+    wanted = 12 if re.search(r"year|12", question.lower()) else 3 if re.search(r"quarter|3 month|three month", question.lower()) else 1 if "next month" in question.lower() else 6
+    show = fc.head(wanted)
+    lines = [f"Sales forecast using the {res['model']} model (best on back-test, ~{res['scores'].iloc[0]['MAPE']:.1f}% error):"]
+    for _, r in show.iterrows():
+        lines.append(f"• {r['Month']:%b %Y}: {inr(r['Forecast'])} (range {inr(r['Lower'])} – {inr(r['Upper'])})")
+    if wanted > 1:
+        lines.append(f"Total for {wanted} months: {inr(show['Forecast'].sum())}")
+    lines.append("Sales are stable month to month, so treat this as a baseline, not a promise.")
+    return "\n".join(lines)
+
+
+def _aov_answer(df: pd.DataFrame) -> str:
+    aov = df["Sales_Amount"].sum() / len(df)
+    by_cat = (df.groupby("Product_Category")["Sales_Amount"].mean()).sort_values(ascending=False)
+    top = ", ".join(f"{k} ₹{v:,.0f}" for k, v in by_cat.items())
+    per_customer = df["Sales_Amount"].sum() / df["Customer_ID"].nunique()
+    orders_pc = len(df) / df["Customer_ID"].nunique()
+    return (f"Average order value: ₹{aov:,.0f}\nBy category: {top}\n"
+            f"Each customer spends ₹{per_customer:,.0f} on average across {orders_pc:.1f} orders.")
+
+
+def _quarter_answer(df: pd.DataFrame) -> str:
+    q = df.assign(Quarter=df["Order_Date"].dt.to_period("Q").astype(str)).groupby("Quarter")[["Sales_Amount", "Profit"]].sum()
+    lines = ["Sales by quarter:"] + [f"• {k}: sales {inr(r['Sales_Amount'])}, profit {inr(r['Profit'])}" for k, r in q.iterrows()]
+    best, worst = q["Sales_Amount"].idxmax(), q["Sales_Amount"].idxmin()
+    lines.append(f"Best quarter: {best}. Weakest: {worst}.")
+    return "\n".join(lines)
+
+
+def _repeat_answer(df: pd.DataFrame) -> str:
+    orders = df.groupby("Customer_ID")["Order_ID"].nunique()
+    repeat = (orders > 1).mean() * 100
+    return f"Repeat customers: {repeat:.1f}% of {len(orders):,} customers ordered more than once (average {orders.mean():.2f} orders per customer)."
+
+
+def _advice_answer(df: pd.DataFrame) -> str:
+    seg = rfm_mod.segment_summary(rfm_mod.compute_rfm(df)).set_index("Segment")
+    risk_share = sum(seg.loc[x, "Revenue_Share"] for x in ("At Risk", "Lost") if x in seg.index)
+    cost = discount_mod.deep_discount_cost(df)
+    monthly = df.groupby(df["Order_Date"].dt.to_period("M"))["Sales_Amount"].sum()
+    state = metric_by(df, "State", "sales")
+    cat = metric_by(df, "Product_Category", "profit")
+    return (
+        "Data-backed opportunities:\n"
+        f"1. Win back customers: At Risk + Lost customers hold {risk_share:.1f}% of historical revenue. Run a win-back campaign for the At Risk group first, they used to buy often.\n"
+        f"2. Rethink deep discounts: {cost['order_share']:.0f}% of orders get more than 20% off (≈{inr(cost['discount_value'])} given away) yet units per order and margin do not improve. A/B test capping discounts at 15–20%.\n"
+        f"3. Reward Champions: they bring {seg.loc['Champions', 'Revenue_Share']:.1f}% of sales from {seg.loc['Champions', 'Customer_Share']:.1f}% of customers, so loyalty perks protect the most revenue.\n"
+        f"4. Lean into what works: {cat.idxmax()} is the most profitable category and {state.idxmax()} the top state; the weakest month is {monthly.idxmin()} ({inr(monthly.min())}), a good time to plan a promotion.\n"
+        "Differences between states and categories are small, so test changes before rolling them out."
+    )
+
+
+def _extra_intent(df: pd.DataFrame, question: str) -> str | None:
+    text = question.lower()
+    words = set(re.findall(r"[a-z]+", text))
+    if words & ADVICE_WORDS and not re.search(r"\btop\b|\bhighest\b|\blowest\b", text):
+        return _advice_answer(df)
+    if words & FORECAST_WORDS or re.search(r"next (month|quarter|year|\d+ months?)", text):
+        return _forecast_answer(df, question)
+    if "discount" in text and words & DISCOUNT_QUESTION_WORDS:
+        return _discount_answer(df)
+    if words & SEGMENT_WORDS or re.search(r"(best|top|valuable|loyal|big|biggest) customers?", text) and not re.search(r"top \d+|top (one|two|three|four|five|six|seven|eight|nine|ten)", text):
+        return _rfm_answer(df, question)
+    if re.search(r"average order|avg order|\baov\b|order value|per order|spend per customer|average spend", text):
+        return _aov_answer(df)
+    if re.search(r"quarter|\bq[1-4]\b", text):
+        return _quarter_answer(df)
+    if re.search(r"repeat|returning|retention rate|orders per customer", text):
+        return _repeat_answer(df)
+    return None
+
+
 def rule_based_answer(df: pd.DataFrame, question: str) -> str:
     question = (question or "").strip()
     if not question:
@@ -454,6 +569,9 @@ def rule_based_answer(df: pd.DataFrame, question: str) -> str:
     words = re.findall(r"[a-z]+", question.lower())
     if (set(words) & GREETING_WORDS and len(words) <= 4) or "what can you do" in question.lower():
         return HELP_TEXT
+    extra = _extra_intent(df, question)
+    if extra:
+        return extra
     unknown = _unknown_place(df, question)
     if unknown:
         return (f"I don't have data for \"{unknown}\".\n"
@@ -499,7 +617,22 @@ def build_context(df: pd.DataFrame) -> str:
         return out
 
     cube = state_category_cube(df)
+    seg = rfm_mod.segment_summary(rfm_mod.compute_rfm(df))
+    bands = discount_mod.band_summary(df)
+    fc = forecast_mod.forecast(forecast_mod.monthly_series(df), 6)
+    quarterly = df.assign(Q=df["Order_Date"].dt.to_period("Q").astype(str)).groupby("Q")[["Sales_Amount", "Profit"]].sum()
+    per_customer = df.groupby("Customer_ID")["Order_ID"].nunique()
     context = {
+        "avg_order_value": round(float(df["Sales_Amount"].sum() / len(df)), 2),
+        "unique_customers": int(df["Customer_ID"].nunique()),
+        "repeat_customer_pct": round(float((per_customer > 1).mean() * 100), 1),
+        "customer_segments_rfm": [{k: (round(float(v), 1) if not isinstance(v, str) else v) for k, v in r.items()}
+                                  for r in seg[["Segment", "Customers", "Customer_Share", "Revenue_Share", "Avg_Recency", "Avg_Frequency", "Avg_Spend"]].to_dict("records")],
+        "discount_bands": [{k: (round(float(v), 2) if not isinstance(v, str) else v) for k, v in r.items()}
+                           for r in bands[["Discount_Band", "Orders", "Margin", "Units_per_Order", "Avg_Order_Value"]].astype({"Discount_Band": str}).to_dict("records")],
+        "forecast_next_6_months": {f"{r['Month']:%b %Y}": round(float(r["Forecast"]), 0) for _, r in fc["forecast"].iterrows()},
+        "forecast_model": fc["model"],
+        "quarterly": {k: {"sales": round(float(r["Sales_Amount"]), 0), "profit": round(float(r["Profit"]), 0)} for k, r in quarterly.iterrows()},
         "currency": "INR",
         "period": [df["Order_Date"].min().strftime("%Y-%m-%d"), df["Order_Date"].max().strftime("%Y-%m-%d")],
         "kpis": kpis(df),
@@ -528,10 +661,13 @@ def gemini_answer(df: pd.DataFrame, question: str, history: list[dict[str, str]]
 
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"].strip())
     prompt = (
-        "You are a friendly e-commerce business analyst inside a sales dashboard. "
-        "Answer using ONLY the data below; if it cannot answer the question, say so instead of guessing. "
-        "Amounts are in Indian rupees (use the ₹ sign). Be concise: a short answer first, then at most "
-        "three bullet points of practical insight. Use plain text with **bold** for key figures.\n\n"
+        "You are a friendly, sharp e-commerce business analyst inside a sales dashboard for a fresher data analyst's portfolio. "
+        "Every number you quote must come from the DATA below; never invent figures. If the data cannot answer, say what is missing. "
+        "You may give practical business advice, explain analytics concepts (RFM, margin, forecasting, discount strategy) and suggest next steps, "
+        "grounded in this data. If the question is unrelated to sales analytics, answer in one short sentence and steer back to the data. "
+        "Reply in the same language the user writes in (English, or Telugu/Hindi written in English letters). "
+        "Amounts are in Indian rupees (use the ₹ sign). Lead with a direct answer, then at most three short bullet points of insight. "
+        "Plain text with **bold** for key figures.\n\n"
         f"DATA (JSON):\n{build_context(df)}\n\n"
         f"CONVERSATION SO FAR:\n{_clean_history(history) or '(none)'}\n\n"
         f"User: {question}\nAssistant:"

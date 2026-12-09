@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from analytics import inr
+
 BANDS = [-0.001, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30]
 LABELS = ["0-5%", "6-10%", "11-15%", "16-20%", "21-25%", "26-30%"]
 
@@ -68,7 +70,7 @@ def insights(df: pd.DataFrame) -> list[str]:
         lines.append(f"{high['Discount_Band']} orders carry {unit_change:+.1f}% units per order vs {low['Discount_Band']}.")
     cost = deep_discount_cost(df)
     lines.append(
-        f"{cost['order_share']:.0f}% of orders ({cost['orders']:,}) get more than 20% off, worth about ₹{cost['discount_value']:,.0f} "
+        f"{cost['order_share']:.0f}% of orders ({cost['orders']:,}) get more than 20% off, worth about {inr(cost['discount_value'])} "
         "of price given away (assumes Sales_Amount is after discount). If volume does not respond, capping discounts at ~15–20% is worth testing."
     )
     return lines

@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analytics import inr
+
 
 def monthly_series(df: pd.DataFrame, value: str = "Sales_Amount") -> pd.Series:
     s = df.groupby(df["Order_Date"].dt.to_period("M"))[value].sum().sort_index()
@@ -80,7 +82,7 @@ def insights(result: dict) -> list[str]:
     change = (nxt / last6 - 1) * 100
     lines = [
         f"Best back-test model: **{best['Model']}** (average error {best['MAPE']:.1f}% on the last 6 known months).",
-        f"Next {len(fc)} months are forecast at ~₹{nxt:,.0f} per month, {change:+.1f}% vs the last 6 months' average.",
+        f"Next {len(fc)} months are forecast at ~{inr(nxt)} per month, {change:+.1f}% vs the last 6 months' average.",
     ]
     cv = hist.std() / hist.mean() * 100 if hist.mean() else 0.0
     if cv < 10:

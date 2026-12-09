@@ -23,14 +23,15 @@ import rfm
 PALETTE = ["#55e2d1", "#7795ff", "#a58aff", "#ffb86b", "#f17f9b", "#76c8ff", "#b9d47b", "#e1a6ff"]
 SUGGESTIONS = [
     "Which state has the highest sales?",
-    "Which category is most profitable?",
+    "Who are my best customers?",
+    "Are discounts worth it?",
+    "Forecast next 6 months",
+    "What should I do to improve sales?",
     "Top 5 products by revenue",
-    "Most used payment mode",
-    "Monthly sales trend",
     "Compare Electronics vs Clothing",
     "Give me an overview",
 ]
-WELCOME = "Hi! Ask me anything about the sales data: states, categories, products, payments, trends or comparisons."
+WELCOME = "Hi! Ask me anything about the sales data: states, products, customers (RFM), discounts, forecasts, trends, comparisons, or what to do next."
 
 st.set_page_config(page_title="E-Commerce Sales Analytics", page_icon="📊", layout="wide")
 
@@ -118,33 +119,7 @@ with st.sidebar:
     states = st.multiselect("State", sorted(full["State"].unique()), default=sorted(full["State"].unique()))
     categories = st.multiselect("Category", sorted(full["Product_Category"].unique()), default=sorted(full["Product_Category"].unique()))
     st.divider()
-    st.header("💬 Ask AI")
-    if "messages" not in st.session_state:
-        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
-    clicked = None
-    with st.expander("Suggested questions"):
-        for n, text in enumerate(SUGGESTIONS):
-            if st.button(text, key=f"chip{n}", use_container_width=True):
-                clicked = text
-    if st.button("Clear chat", key="clear_chat"):
-        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
-        st.rerun()
-    question = st.chat_input("Ask about sales, profit, states…") or clicked
-    if question:
-        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[1:]][-6:]
-        st.session_state.messages.append({"role": "user", "content": question, "meta": ""})
-        with st.spinner("Thinking…"):
-            result = chatbot.answer(full, question, history)
-        label = "Gemini" if result["source"] == "gemini" else "Built-in analyst"
-        meta = f"{label} · {result['notice']}" if result.get("notice") else label
-        st.session_state.messages.append({"role": "assistant", "content": result["answer"], "meta": meta})
-    with st.container(height=380):
-        for message in st.session_state.messages:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"].replace("$", "\\$").replace("\n", "  \n"))
-                if message["meta"]:
-                    st.caption(message["meta"])
-    st.caption("The chatbot always uses the full dataset, not the filters above.")
+    st.info("💬 Open the **Ask AI** tab to chat with your data.")
     st.divider()
     st.caption("Chatbot: " + ("Gemini" if chatbot.ai_enabled() else "built-in analyst (no API key needed)"))
     st.caption(f"{len(full):,} orders · {full['Order_Date'].min():%b %Y} – {full['Order_Date'].max():%b %Y}")
@@ -164,8 +139,40 @@ cols[2].metric("Total orders", f"{k['orders']:,}")
 cols[3].metric("Avg. discount", f"{k['avg_discount']:.2f}%")
 cols[4].metric("Units sold", f"{k['quantity']:,}")
 
-tab3d, tab2d, tabrfm, tabdisc, tabfc, tabdata = st.tabs(
-    ["🧊 3D explorer", "📈 Charts", "👥 Customer segments", "🏷 Discount vs profit", "🔮 Forecast", "🗂 Data"])
+tabchat, tab3d, tab2d, tabrfm, tabdisc, tabfc, tabdata = st.tabs(
+    ["💬 Ask AI", "🧊 3D explorer", "📈 Charts", "👥 Customer segments", "🏷 Discount vs profit", "🔮 Forecast", "🗂 Data"])
+
+# ---- Chatbot ----
+with tabchat:
+    st.subheader("💬 Ask AI: chat with your sales data")
+    if "messages" not in st.session_state:
+        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
+    top = st.columns([6, 1])
+    top[0].caption("Ask in plain English about sales, customers, discounts, forecasts or what to do next. "
+                   "The chatbot always uses the full dataset, not the sidebar filters.")
+    if top[1].button("Clear", help="Clear the conversation"):
+        st.session_state.messages = [{"role": "assistant", "content": WELCOME, "meta": ""}]
+        st.rerun()
+    chip_cols = st.columns(4)
+    clicked = None
+    for n, text in enumerate(SUGGESTIONS):
+        if chip_cols[n % 4].button(text, key=f"chip{n}", use_container_width=True):
+            clicked = text
+    question = st.chat_input("Ask about sales, customers, discounts, forecast…") or clicked
+    if question:
+        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[1:]][-6:]
+        st.session_state.messages.append({"role": "user", "content": question, "meta": ""})
+        with st.spinner("Thinking…"):
+            result = chatbot.answer(full, question, history)
+        label = "Gemini" if result["source"] == "gemini" else "Built-in analyst"
+        meta = f"{label} · {result['notice']}" if result.get("notice") else label
+        st.session_state.messages.append({"role": "assistant", "content": result["answer"], "meta": meta})
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            # two trailing spaces make single newlines render as line breaks in Markdown
+            st.markdown(message["content"].replace("$", "\\$").replace("\n", "  \n"))
+            if message["meta"]:
+                st.caption(message["meta"])
 
 # ---- 3D explorer ----
 with tab3d:
@@ -232,8 +239,10 @@ with tabrfm:
                                      color_discrete_sequence=PALETTE)))
 
     st.markdown("**Recency vs spend (each dot is a customer)**")
-    sample = rfm_df.sample(min(len(rfm_df), 2500), random_state=1)
+    n_dots = st.slider("Customers to plot", 500, len(rfm_df), min(2500, len(rfm_df)), step=500 if len(rfm_df) > 1000 else 100)
+    sample = rfm_df.sample(n_dots, random_state=1)
     st.plotly_chart(style(px.scatter(sample, x="Recency", y="Monetary", color="Segment", size="Frequency",
+                                     hover_data=["Customer_ID", "Frequency", "RFM_Score"],
                                      category_orders={"Segment": rfm.SEGMENT_ORDER},
                                      color_discrete_sequence=PALETTE, opacity=0.7), 420))
 
