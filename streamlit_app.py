@@ -257,10 +257,13 @@ with tabrfm:
                                      color_discrete_sequence=PALETTE)))
 
     st.markdown("**Recency vs spend (each dot is a customer)**")
-    if len(rfm_df) > 0:
+    if len(rfm_df) > 1:
         step = max(1, min(500, len(rfm_df) // 10 or 1))
         n_dots = st.slider("Customers to plot", 1, len(rfm_df), min(2500, len(rfm_df)), step=step)
         sample = rfm_df.sample(n_dots, random_state=1)
+    else:
+        sample = rfm_df
+    if not sample.empty:
         st.plotly_chart(style(px.scatter(sample, x="Recency", y="Monetary", color="Segment", size="Frequency",
                                          hover_data=["Customer_ID", "Frequency", "RFM_Score"],
                                          category_orders={"Segment": rfm.SEGMENT_ORDER},
