@@ -2,6 +2,10 @@
 
 An interactive e-commerce sales analysis project built with **Python, FastAPI, Pandas, SQL, HTML/CSS/JavaScript**, featuring an **interactive 3D explorer** and a **sales-analyst chatbot** (Gemini-powered, with a built-in fallback that works without any API key).
 
+[![Project tests](https://github.com/manasa1134/E-Commerce-Sales-Analytics-AI-Dashboard/actions/workflows/tests.yml/badge.svg)](https://github.com/manasa1134/E-Commerce-Sales-Analytics-AI-Dashboard/actions/workflows/tests.yml)
+
+> **Deployment note:** This repository contains local run and hosting instructions. Add your actual public dashboard URL here after deployment; a repository URL is not a live dashboard.
+
 ![3D explorer: sales by state and category](docs/3d-state-category.png)
 
 ## Project objective
@@ -117,10 +121,14 @@ docs/             screenshots
 
 ## Tests
 
+Run the test suite locally:
+
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
 ```
+
+GitHub Actions now runs this test suite automatically on every push to `main` and every pull request targeting `main`. Check the badge above for the latest result. The workflow being added does not mean the tests have passed yet; the first run must finish successfully.
 
 ## Deploy (Render)
 
