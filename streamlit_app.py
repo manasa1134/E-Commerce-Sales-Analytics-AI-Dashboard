@@ -257,12 +257,16 @@ with tabrfm:
                                      color_discrete_sequence=PALETTE)))
 
     st.markdown("**Recency vs spend (each dot is a customer)**")
-    n_dots = st.slider("Customers to plot", 500, len(rfm_df), min(2500, len(rfm_df)), step=500 if len(rfm_df) > 1000 else 100)
-    sample = rfm_df.sample(n_dots, random_state=1)
-    st.plotly_chart(style(px.scatter(sample, x="Recency", y="Monetary", color="Segment", size="Frequency",
-                                     hover_data=["Customer_ID", "Frequency", "RFM_Score"],
-                                     category_orders={"Segment": rfm.SEGMENT_ORDER},
-                                     color_discrete_sequence=PALETTE, opacity=0.7), 420))
+    if len(rfm_df) > 0:
+        step = max(1, min(500, len(rfm_df) // 10 or 1))
+        n_dots = st.slider("Customers to plot", 1, len(rfm_df), min(2500, len(rfm_df)), step=step)
+        sample = rfm_df.sample(n_dots, random_state=1)
+        st.plotly_chart(style(px.scatter(sample, x="Recency", y="Monetary", color="Segment", size="Frequency",
+                                         hover_data=["Customer_ID", "Frequency", "RFM_Score"],
+                                         category_orders={"Segment": rfm.SEGMENT_ORDER},
+                                         color_discrete_sequence=PALETTE, opacity=0.7), 420))
+    else:
+        st.info("No customers are available for the current filters.")
 
     st.markdown("**Segment summary and recommended action**")
     table = seg[["Segment", "Customers", "Customer_Share", "Revenue_Share", "Avg_Recency", "Avg_Frequency", "Avg_Spend", "Action"]]
