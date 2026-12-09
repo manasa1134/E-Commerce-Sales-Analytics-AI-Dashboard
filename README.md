@@ -1,10 +1,10 @@
-# E-Commerce Sales Analytics Dashboard
+# E-Commerce Sales Analytics & AI Dashboard
 
-An interactive e-commerce sales analysis project built with **Python, FastAPI, Pandas, SQL, HTML/CSS/JavaScript**, featuring an **interactive 3D explorer** and a **sales-analyst chatbot** (Gemini-powered, with a built-in fallback that works without any API key).
+A portfolio-ready analytics project built with **Python, Pandas, SQL, FastAPI, Streamlit, Plotly, HTML, CSS and JavaScript**. It analyzes 15,000 mentor-provided e-commerce orders (2023–2024), presents interactive dashboards, and includes a data-grounded sales analyst chatbot with optional Gemini integration.
 
 [![Project tests](https://github.com/manasa1134/E-Commerce-Sales-Analytics-AI-Dashboard/actions/workflows/tests.yml/badge.svg)](https://github.com/manasa1134/E-Commerce-Sales-Analytics-AI-Dashboard/actions/workflows/tests.yml)
 
-> **Deployment note:** This repository contains local run and hosting instructions. Add your actual public dashboard URL here after deployment; a repository URL is not a live dashboard.
+> **Live Streamlit dashboard:** [Open E-Commerce Sales Analytics](https://e-commerce-sales-analytics-ai-dashboard-dgovhftbc4x3wgo5udztsp.streamlit.app/) (deployment URL shared for this project; live availability still needs a browser check).
 
 ![3D explorer: sales by state and category](docs/3d-state-category.png)
 
@@ -18,10 +18,13 @@ Analyze 15,000 e-commerce orders (2023-2024), calculate business KPIs, identify 
 - **3D explorer** (pure canvas, no extra libraries): drag to rotate, scroll to zoom, hover any bar for its value and share
   - *State x Category* and *Year x Month* views, each switchable between **Sales** and **Profit**
 - **2D charts** (Chart.js): monthly trend, sales by category/state, payment modes, profit by category, top 10 products
-- **Chatbot** ("Ask AI" button): ask questions in plain English
+- **AI analyst chatbot**: ask questions in plain English; in the Streamlit app it lives in the sidebar and answers using the currently selected Year, State and Category filters.
   - With `GEMINI_API_KEY` set, answers come from Gemini, grounded in a compact summary of the real data
   - Without a key (or if Gemini fails), a built-in analyst answers directly from the dataset
-- **Data cleaning** per the brief: duplicates removed, dates and numeric columns coerced, missing values handled
+- **RFM customer segmentation**: Champions, Loyal Customers, Potential Loyalists, New Customers, Need Attention, At Risk and Lost, with suggested actions.
+- **Discount vs profit**: discount-band margin, units-per-order comparison and estimated discount value.
+- **Sales forecasting**: recent-average, linear-trend and seasonal baselines, back-tested on the last six months.
+- **Data cleaning**: duplicates removed, dates and numeric columns coerced, missing values handled.
 - **SQL**: the same analyses as queries in [`sql/ecommerce_analysis.sql`](sql/ecommerce_analysis.sql)
 
 | Year x Month (3D) | Chatbot |
@@ -42,14 +45,14 @@ Open <http://127.0.0.1:8000>. The dataset ships with the repo (`data/ecommerce_s
 
 ## Streamlit version
 
-The same dashboard and chatbot as a pure-Python Streamlit app (no HTML/JS), with sidebar filters (year, state, category), a Plotly 3D explorer, 2D charts, the chatbot and a data tab with CSV download. It reuses `analytics.py` and `chatbot.py`, so the numbers are identical.
+The Streamlit app is the recommended public deployment entry point. It includes sidebar filters (year, state, category), a Plotly 3D explorer, charts, RFM segmentation, discount analysis, baseline forecasting, a sidebar chatbot that uses the filtered data, and CSV downloads. It reuses the shared analytics and chatbot modules.
 
 ```bash
 pip install -r requirements.txt
 streamlit run streamlit_app.py
 ```
 
-**Deploy free on Streamlit Community Cloud:** share.streamlit.io -> *New app* -> pick this repo, branch `main`, main file `streamlit_app.py` -> *Deploy*. For Gemini (optional), open the app's *Settings -> Secrets* and add `GEMINI_API_KEY = "your-key"`.
+**Deploy free on Streamlit Community Cloud:** share.streamlit.io -> *New app* -> select this repo, branch `main`, main file `streamlit_app.py` -> *Deploy*. For Gemini (optional), open the app's *Settings -> Secrets* and add `GEMINI_API_KEY = "your-key"`. The built-in analyst works without a Gemini key.
 
 ### Optional: Gemini
 
@@ -121,18 +124,14 @@ docs/             screenshots
 
 ## Tests
 
-Run the test suite locally:
+Run the test suite locally (includes data cleaning, chatbot filtering, discount/forecast edge cases and 3D geometry):
 
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
 ```
 
-GitHub Actions now runs this test suite automatically on every push to `main` and every pull request targeting `main`. Check the badge above for the latest result. The workflow being added does not mean the tests have passed yet; the first run must finish successfully.
-
-## Deploy (Render)
-
-`render.yaml` is included. Create a new Blueprint from this repo, and add `GEMINI_API_KEY` in the service's environment settings if you want Gemini (optional).
+GitHub Actions runs the test suite automatically on pushes to `main` and pull requests. The latest run checked during this update passed.
 
 ## Dataset
 
