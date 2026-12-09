@@ -36,6 +36,17 @@ uvicorn app:app --reload
 
 Open <http://127.0.0.1:8000>. The dataset ships with the repo (`data/ecommerce_sales.xlsx`).
 
+## Streamlit version
+
+The same dashboard and chatbot as a pure-Python Streamlit app (no HTML/JS), with sidebar filters (year, state, category), a Plotly 3D explorer, 2D charts, the chatbot and a data tab with CSV download. It reuses `analytics.py` and `chatbot.py`, so the numbers are identical.
+
+```bash
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+**Deploy free on Streamlit Community Cloud:** share.streamlit.io -> *New app* -> pick this repo, branch `main`, main file `streamlit_app.py` -> *Deploy*. For Gemini (optional), open the app's *Settings -> Secrets* and add `GEMINI_API_KEY = "your-key"`.
+
 ### Optional: Gemini
 
 ```bash
@@ -93,8 +104,10 @@ The workbook also holds pivot-table sheets, so the loader looks for the sheet th
 
 ```
 app.py            FastAPI routes
+streamlit_app.py  Streamlit version of the dashboard + chatbot
 analytics.py      loading, cleaning, KPIs, dashboard payload (pure pandas)
 chatbot.py        built-in analyst + optional Gemini
+plot3d.py         3D bar geometry for the Streamlit chart
 static/           index.html, app.js, chart3d.js (3D engine), chat.js, styles
 data/             ecommerce_sales.xlsx (15,000 rows) and the project brief
 sql/              analysis queries
