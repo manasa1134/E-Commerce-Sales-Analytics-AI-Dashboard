@@ -57,7 +57,7 @@ METRIC_WORDS = {
     "discount": ["discount", "discounts", "discounted"],
     "quantity": ["quantity", "units", "unit", "sold", "volume", "pieces"],
     "orders": ["order", "orders", "purchases", "transactions"],
-    "sales": ["sales", "revenue", "sell", "selling", "turnover", "generate", "generates"],
+    "sales": ["sales", "revenue", "sell", "selling", "turnover"],
 }
 POPULARITY_WORDS = {"popular", "used", "common", "commonly", "frequently", "often", "preferred", "favourite", "favorite"}
 PHRASE = {"sales": "sales", "profit": "profit", "orders": "orders", "quantity": "units sold",
